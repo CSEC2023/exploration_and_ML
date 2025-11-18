@@ -1,36 +1,16 @@
 version: "3.9"
 
 services:
-  postgres:
-    image: postgres:16
-    container_name: shop-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: shop
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      # Place tes fichiers 01_schema.sql et 02_seed.sql ici
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d shop"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   neo4j:
     image: neo4j:5.20
-    container_name: shop-neo4j
+    container_name: neo4j-ml
     restart: unless-stopped
     environment:
       NEO4J_AUTH: neo4j/password
       NEO4J_PLUGINS: '["apoc","graph-data-science"]'
       NEO4J_apoc_export_file_enabled: "true"
       NEO4J_apoc_import_file_enabled: "true"
-      NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
+      NEO4J_dbms_security_procedures_unrestricted: "apoc.*,gds.*"
     ports:
       - "7474:7474"   # Browser
       - "7687:7687"   # Bolt
@@ -42,67 +22,3 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
-
-  app:
-    image: python:3.11-slim
-    container_name: api-shop
-    working_dir: /app
-    volumes:
-      - ./app:/app
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_DB: shop
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/shop
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      NEO4J_URI: bolt://neo4j:7687
-      NEO4J_USER: neo4j
-      NEO4J_PASSWORD: password
-    command: >
-      sh -c "pip install --no-cache-dir -r requirements.txt &&
-             uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
-    ports:
-      - "8000:8000"
-    healthcheck:
-      # Success if /health returns HTTP 200
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').getcode()==200 else 1)\""]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    depends_on:
-      postgres:
-        condition: service_healthy
-      neo4j:
-        condition: service_healthy
-
-
-  checks:
-    image: python:3.11-slim
-    working_dir: /work
-    volumes:
-      - ./app:/work/app
-    depends_on:
-      app:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-      neo4j:
-        condition: service_healthy
-    entrypoint: >
-      sh -c "
-        apt-get update &&
-        apt-get install -y curl postgresql-client &&
-        echo '› FastAPI health'; curl -s http://app:8000/health && echo &&
-        echo '› Postgres: SELECT * FROM orders LIMIT 5;';
-        PGPASSWORD=postgres psql -h postgres -U postgres -d shop -c 'SELECT * FROM orders LIMIT 5;' &&
-        echo '› Postgres: SELECT now();';
-        PGPASSWORD=postgres psql -h postgres -U postgres -d shop -c 'SELECT now();' &&
-        echo '› ETL: python /work/app/etl.py';
-        pip install --no-cache-dir -r /work/app/requirements.txt >/dev/null &&
-        python /work/app/etl.py &&
-        echo '✔ All checks done.'
-      "
-
-
-volumes:
-  pgdata:
