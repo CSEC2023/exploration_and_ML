@@ -1,0 +1,1 @@
+Ici se trouvent les labs 3 et 4 de graphs. Le lab 3 est exploration and data analyis (le fichier .md avec les queries qu'il faut mettre dans neo4j). Tout le reste concerne le lab 4 avec docker et neo4j, accompagné du notebook où l'on run des queries cypher. Il faut d'abord lancé le contener dans le terminal avec docker compose up --build et ensuite run le notebook.
